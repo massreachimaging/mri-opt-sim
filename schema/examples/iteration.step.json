@@ -1,0 +1,99 @@
+{
+  "number": 184,
+  "kind": "step",
+  "accepted": true,
+  "reject_reason": null,
+  "stage": 2,
+  "step_size": 16,
+  "score": {
+    "j": 61234.5,
+    "v_m3": 0.2104,
+    "c_usd": 4883.7,
+    "c_total_usd": 12883.7,
+    "predicted_delta_j": -412.0,
+    "actual_delta_j": -388.6,
+    "gain_ratio": 0.9432
+  },
+  "switch_point": {"reached": true, "iteration": 41},
+  "box": {"size_cells": [63, 120, 57], "size_m": [1.26, 2.4, 1.14], "growth_count": 0},
+  "materials": {
+    "air_cells": 260400,
+    "iron_cells": 96120,
+    "ferrite_cells": 74400,
+    "air_fraction": 0.6043,
+    "iron_fraction": 0.2231,
+    "ferrite_fraction": 0.1727,
+    "iron_volume_m3": 0.09612,
+    "ferrite_volume_m3": 0.0744
+  },
+  "demagnetisation": {
+    "failed_cells": 312,
+    "failed_fraction": 0.0042,
+    "largest_excess_a_per_m": 18500.0,
+    "remanence_lost_t_m3": 0.0001248,
+    "still_failed_after_correction": 9,
+    "correction_solved": true
+  },
+  "walls": {
+    "distance_to_iron_m": [0.11, 0.24, 0.095],
+    "distance_to_ferrite_m": [0.16, 0.3, null],
+    "reach_into_buffer_m": [0.0, 0.0, 0.01]
+  },
+  "field": {
+    "b_min_t": 0.2991,
+    "b_max_t": 0.3362,
+    "b_mean_t": 0.3182,
+    "spread_ppm": 116493.0,
+    "delta1_t": null,
+    "homogeneous_region_count": 3
+  },
+  "homogeneous_region": {
+    "depth_curve": [
+      {"depth_m": 0.001, "fraction_of_v": 0.97},
+      {"depth_m": 0.005, "fraction_of_v": 0.81},
+      {"depth_m": 0.01, "fraction_of_v": 0.62},
+      {"depth_m": 0.02, "fraction_of_v": 0.31}
+    ],
+    "largest_inscribed_sphere_radius_m": 0.145,
+    "fully_homogeneous_cube_count": 182400,
+    "cube_size_m": 0.01
+  },
+  "pieces": {
+    "iron_piece_count": 2,
+    "ferrite_group_count": 5,
+    "ferrite_direction_stray_mean_rad": 0.31,
+    "ferrite_direction_stray_max_rad": 1.42
+  },
+  "solver": {
+    "converged": true,
+    "newton_iterations": 6,
+    "linear_iterations": 231,
+    "solve_time_s": 48.2,
+    "correction_newton_iterations": 3,
+    "correction_linear_iterations": 97,
+    "correction_solve_time_s": 19.7,
+    "threads": 8
+  },
+  "hashes": {
+    "inputs_sha256": "7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069",
+    "design_sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+    "field_sha256": "fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9",
+    "generator_sha256": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3"
+  },
+  "generator_state": {
+    "seed_number": 7,
+    "streams": {
+      "blur_length": {"bit_generator": "PCG64", "state": "251506853962153462587626285587183862093", "inc": "182296457908304431213559261493520254135", "has_uint32": 0, "uinteger": 0},
+      "noise_air": {"bit_generator": "PCG64", "state": "131669013598301091838331118409738556213", "inc": "61184402838903560463498598726054612401", "has_uint32": 0, "uinteger": 0},
+      "noise_iron": {"bit_generator": "PCG64", "state": "19446224406118105883120296405384098233", "inc": "86669224164423160205395207907120391379", "has_uint32": 0, "uinteger": 0},
+      "noise_ferrite": {"bit_generator": "PCG64", "state": "317257339203702003683164838349184130355", "inc": "277838889740581301716290012289210716241", "has_uint32": 0, "uinteger": 0},
+      "ferrite_direction": {"bit_generator": "PCG64", "state": "80818253690831304740573727886310868143", "inc": "48305403223538153716586519046626797467", "has_uint32": 0, "uinteger": 0},
+      "tie_break": {"bit_generator": "PCG64", "state": "215596073932979311556226233836047466393", "inc": "223806660637783862129118968003587118567", "has_uint32": 1, "uinteger": 3086530817}
+    }
+  },
+  "delta": {
+    "record_count": 128,
+    "sha256": "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+    "compressed_size_bytes": 1211
+  }
+}

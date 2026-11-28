@@ -1,0 +1,18 @@
+{
+  "message": "heartbeat_request",
+  "path": "/heartbeat",
+  "spooled_at": "2026-11-28T16:41:12Z",
+  "body": {
+    "machine_id": "machine_01J9X3K8Q2M4N6P8R0T2V4W6Y9",
+    "sent_at": "2026-11-28T16:41:12Z",
+    "runs": [
+      {"run_id": "run_01J9X3K8Q2M4N6P8R0T2V4W6Y8", "status": "running", "latest_iteration": 184},
+      {"run_id": "run_01J9X3K8Q2M4N6P8R0T2V4W6YA", "status": "starting", "latest_iteration": null}
+    ],
+    "log_lines": [
+      {"at": "2026-11-28T16:40:58Z", "run_id": "run_01J9X3K8Q2M4N6P8R0T2V4W6Y8", "level": "info", "message": "iteration 184 accepted, J = 61234.5 $/m^3, V = 0.2104 m^3"},
+      {"at": "2026-11-28T16:41:02Z", "run_id": null, "level": "info", "message": "spool: 0 pending"}
+    ],
+    "spool_pending": 0
+  }
+}

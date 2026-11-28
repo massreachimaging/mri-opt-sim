@@ -1,0 +1,35 @@
+{
+  "schema_version": "0.1.0",
+  "run_id": "run_01J9X3K8Q2M4N6P8R0T2V4W6Y8",
+  "iteration": 175,
+  "kind": "step",
+  "stage": 2,
+  "step_size": 8,
+  "j": 63512.0,
+  "v_m3": 0.2011,
+  "c_usd": 4771.2,
+  "generator_state": {
+    "seed_number": 7,
+    "streams": {
+      "blur_length": {"bit_generator": "PCG64", "state": "251506853962153462587626285587183862093", "inc": "182296457908304431213559261493520254135", "has_uint32": 0, "uinteger": 0},
+      "noise_air": {"bit_generator": "PCG64", "state": "131669013598301091838331118409738556213", "inc": "61184402838903560463498598726054612401", "has_uint32": 0, "uinteger": 0},
+      "noise_iron": {"bit_generator": "PCG64", "state": "19446224406118105883120296405384098233", "inc": "86669224164423160205395207907120391379", "has_uint32": 0, "uinteger": 0},
+      "noise_ferrite": {"bit_generator": "PCG64", "state": "317257339203702003683164838349184130355", "inc": "277838889740581301716290012289210716241", "has_uint32": 0, "uinteger": 0},
+      "ferrite_direction": {"bit_generator": "PCG64", "state": "80818253690831304740573727886310868143", "inc": "48305403223538153716586519046626797467", "has_uint32": 0, "uinteger": 0},
+      "tie_break": {"bit_generator": "PCG64", "state": "215596073932979311556226233836047466393", "inc": "223806660637783862129118968003587118567", "has_uint32": 0, "uinteger": 0}
+    }
+  },
+  "box_size_cells": [63, 120, 57],
+  "box_size_m": [1.26, 2.4, 1.14],
+  "growth_count": 0,
+  "switch_point_iteration": 41,
+  "settings_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "hashes": {
+    "inputs_sha256": "7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069",
+    "design_sha256": "1f2a1c5b3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8",
+    "field_sha256": "9e107d9d372bb6826bd81d3542a419d6a9d6a9d6a9d6a9d6a9d6a9d6a9d6a9d6",
+    "generator_sha256": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3"
+  },
+  "dx_sim_m": 0.02,
+  "void_size_cells": [16, 120, 13]
+}

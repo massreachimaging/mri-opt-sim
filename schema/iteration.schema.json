@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://massreachimaging.com/schema/mri-opt-sim/iteration.schema.json",
+  "title": "Iteration record",
+  "description": "The record a cloud machine sends for one iteration of a run: one trial of the trust-region loop (spec 3.6), the scored seed (iteration 0) or a box growth. Every trial is recorded whether accepted or not. The record carries everything needed to carry on from this iteration except the design itself, which travels as a binary delta (see `x-delta-layout`) and, every so often, a snapshot (snapshot.schema.json). Physical quantities are in SI units with the unit in the field name; volumes and costs are for the whole machine, cell counts for the simulated octant.",
+  "schema_version": "0.1.0",
+  "x-delta-layout": {
+    "description": "A delta is the list of octant cells whose material or magnetisation direction changed from the previous iteration, as fixed-size little-endian records, concatenated with no header and compressed with zstd. The number of records is the uncompressed size divided by 20. For a `seed` iteration the delta lists every non-air cell (the previous state being all air). For a `growth` iteration the delta is empty: only the box size changes and the new cells are air.",
+    "record_size_bytes": 20,
+    "fields": [
+      {"name": "i", "offset": 0, "type": "uint16 little-endian", "description": "Cell index along x, counting outward from the mirror plane x = 0."},
+      {"name": "j", "offset": 2, "type": "uint16 little-endian", "description": "Cell index along y, counting outward from the mirror plane y = 0."},
+      {"name": "k", "offset": 4, "type": "uint16 little-endian", "description": "Cell index along z, counting outward from the mirror plane z = 0."},
+      {"name": "material", "offset": 6, "type": "uint8", "description": "New material of the cell: 0 air, 1 iron, 2 ferrite."},
+      {"name": "reserved", "offset": 7, "type": "uint8", "description": "Always 0; keeps the direction aligned to 4 bytes."},
+      {"name": "direction", "offset": 8, "type": "3 × float32 little-endian", "description": "New unit magnetisation direction (x, y, z) of a ferrite cell, in the octant's own frame before mirroring; all zeros for air and iron."}
+    ],
+    "numpy_dtype": "[('i', '<u2'), ('j', '<u2'), ('k', '<u2'), ('material', 'u1'), ('reserved', 'u1'), ('direction', '<f4', (3,))]"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "number", "kind", "accepted", "reject_reason", "stage", "step_size", "score", "switch_point", "box",
+    "materials", "demagnetisation", "walls", "field", "homogeneous_region", "pieces", "solver", "hashes",
+    "generator_state", "delta"
+  ],
+  "properties": {
+    "number": {"type": "integer", "minimum": 0, "description": "Iteration number, from 0 (the scored seed). A continued run carries on counting from where it stopped."},
+    "kind": {"type": "string", "enum": ["seed", "step", "growth"], "description": "`seed`: the scored starting design; `step`: one trial of the trust-region loop; `growth`: the box grew and the unchanged design was solved again in the larger box."},
+    "accepted": {"type": "boolean", "description": "Whether this iteration's design became the current design. Always true for `seed` and `growth`."},
+    "reject_reason": {
+      "type": ["string", "null"],
+      "enum": ["newton_not_converged", "no_improvement", null],
+      "description": "Why a trial was rejected: the Newton solve did not converge, or the score was not better than the current score (spec 3.6). `null` when accepted."
+    },
+    "stage": {"type": "integer", "enum": [1, 2], "description": "Stage one while the homogeneous volume V is zero (J is the field gap δ₁); stage two once V > 0 (J is dollars per cubic metre). A run never returns to stage one (spec 3.4)."},
+    "step_size": {"type": "integer", "minimum": 1, "description": "The step size f: the number of cell changes applied to make this trial. For `seed` and `growth`, the f that the next trial will use."},
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["j", "v_m3", "c_usd", "c_total_usd", "predicted_delta_j", "actual_delta_j", "gain_ratio"],
+      "description": "The score of this iteration's design and how well it was predicted.",
+      "properties": {
+        "j": {"type": "number", "description": "The score J: δ₁ in tesla in stage one; (C + C_elec) ÷ V in US dollars per cubic metre in stage two."},
+        "v_m3": {"type": "number", "minimum": 0, "description": "Homogeneous volume V in cubic metres for the whole machine: the largest face-connected region of homogeneous sample points (spec 3.4)."},
+        "c_usd": {"type": "number", "minimum": 0, "description": "Material cost C in US dollars for the whole machine: iron volume × its price per cubic metre + ferrite volume × its price per cubic metre."},
+        "c_total_usd": {"type": "number", "minimum": 0, "description": "C + C_elec(B₀) in US dollars."},
+        "predicted_delta_j": {"type": ["number", "null"], "description": "The change in J the adjoint predicted for this trial (sum of the applied changes' ΔJ, spec 3.5). `null` for `seed` and `growth`."},
+        "actual_delta_j": {"type": ["number", "null"], "description": "The actual change in J from the current design to this trial's design. `null` for `seed` and `growth`."},
+        "gain_ratio": {"type": ["number", "null"], "description": "r = actual ÷ predicted change in J (spec 3.6). `null` when not computed (seed, growth, or a rejected trial whose prediction was zero)."}
+      }
+    },
+    "switch_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reached", "iteration"],
+      "description": "Whether the run has entered stage two and at which iteration, so the switch-point design (spec 3.4) can be found.",
+      "properties": {
+        "reached": {"type": "boolean", "description": "True once the run has reached stage two."},
+        "iteration": {"type": ["integer", "null"], "minimum": 0, "description": "The iteration whose accepted design first had V > 0; `null` while in stage one."}
+      }
+    },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size_cells", "size_m", "growth_count"],
+      "description": "The simulation box at this iteration.",
+      "properties": {
+        "size_cells": {"$ref": "#/$defs/int_xyz", "description": "Number of octant cells along x, y and z (each a positive integer)."},
+        "size_m": {"$ref": "#/$defs/number_xyz", "description": "Box side lengths in metres along x (width), y (length) and z (height), for the full machine."},
+        "growth_count": {"type": "integer", "minimum": 0, "description": "How many times the box has grown so far in this run."}
+      }
+    },
+    "materials": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["air_cells", "iron_cells", "ferrite_cells", "air_fraction", "iron_fraction", "ferrite_fraction", "iron_volume_m3", "ferrite_volume_m3"],
+      "description": "Material counts over the octant's design cells (void cells excluded) and volumes for the whole machine.",
+      "properties": {
+        "air_cells": {"type": "integer", "minimum": 0},
+        "iron_cells": {"type": "integer", "minimum": 0},
+        "ferrite_cells": {"type": "integer", "minimum": 0},
+        "air_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "iron_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "ferrite_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "iron_volume_m3": {"type": "number", "minimum": 0, "description": "Iron volume in cubic metres for the whole machine (octant × 8)."},
+        "ferrite_volume_m3": {"type": "number", "minimum": 0, "description": "Ferrite volume in cubic metres for the whole machine (octant × 8)."}
+      }
+    },
+    "demagnetisation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["failed_cells", "failed_fraction", "largest_excess_a_per_m", "remanence_lost_t_m3", "still_failed_after_correction", "correction_solved"],
+      "description": "The one-step demagnetisation correction (spec 3.4): ferrite cells whose opposing field h_e = −H·m̂ exceeded H_lim after the first solve, and what was left after the second.",
+      "properties": {
+        "failed_cells": {"type": "integer", "minimum": 0, "description": "Octant ferrite cells pushed past their knee in the first solve."},
+        "failed_fraction": {"type": "number", "minimum": 0, "maximum": 1, "description": "Failed cells as a fraction of all ferrite cells (0 when there is no ferrite)."},
+        "largest_excess_a_per_m": {"type": "number", "minimum": 0, "description": "The largest amount by which h_e exceeded H_lim, in A/m (0 if none failed)."},
+        "remanence_lost_t_m3": {"type": "number", "minimum": 0, "description": "Total remanence removed in the correction step: the sum over failed cells of the drop in B_r times the cell volume, in tesla × cubic metres, for the whole machine."},
+        "still_failed_after_correction": {"type": "integer", "minimum": 0, "description": "Octant ferrite cells still past their knee after the second solve, showing whether one correction step is enough."},
+        "correction_solved": {"type": "boolean", "description": "Whether a second solve was needed (false when no cell failed)."}
+      }
+    },
+    "walls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distance_to_iron_m", "distance_to_ferrite_m", "reach_into_buffer_m"],
+      "description": "How close material has come to the three outer walls of the octant box (the +x, +y and +z faces; the mirror planes are not walls).",
+      "properties": {
+        "distance_to_iron_m": {"$ref": "#/$defs/nullable_number_xyz", "description": "Distance in metres from each outer wall to the closest iron cell; `null` for a wall when there is no iron."},
+        "distance_to_ferrite_m": {"$ref": "#/$defs/nullable_number_xyz", "description": "Distance in metres from each outer wall to the closest ferrite cell; `null` for a wall when there is no ferrite."},
+        "reach_into_buffer_m": {"$ref": "#/$defs/number_xyz", "description": "How far in metres iron or ferrite reaches into the air buffer towards each outer wall (0 when none does). Material in the outermost layer triggers growth."}
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["b_min_t", "b_max_t", "b_mean_t", "spread_ppm", "delta1_t", "homogeneous_region_count"],
+      "description": "|B| at the sample points in the scanning void after the demagnetisation correction.",
+      "properties": {
+        "b_min_t": {"type": "number", "minimum": 0, "description": "Smallest |B| in the void, in tesla."},
+        "b_max_t": {"type": "number", "minimum": 0, "description": "Largest |B| in the void, in tesla."},
+        "b_mean_t": {"type": "number", "minimum": 0, "description": "Mean |B| in the void, in tesla."},
+        "spread_ppm": {"type": "number", "minimum": 0, "description": "(b_max − b_min) ÷ B₀ in parts per million."},
+        "delta1_t": {"type": ["number", "null"], "minimum": 0, "description": "δ₁: the smallest gap between B₀ and |B| at any sample point, in tesla, above or below. The stage-one score; `null` in stage two."},
+        "homogeneous_region_count": {"type": "integer", "minimum": 0, "description": "Number of separate face-connected regions of homogeneous points (V counts only the largest)."}
+      }
+    },
+    "homogeneous_region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["depth_curve", "largest_inscribed_sphere_radius_m", "fully_homogeneous_cube_count", "cube_size_m"],
+      "description": "The shape of the main homogeneous region (spec 3.6): whether V is a solid region or thin sheets and fins. All zeros or empty in stage one.",
+      "properties": {
+        "depth_curve": {
+          "type": "array",
+          "description": "For each configured depth, the fraction of V that lies at least that far from any point that isn't homogeneous.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["depth_m", "fraction_of_v"],
+            "properties": {
+              "depth_m": {"type": "number", "exclusiveMinimum": 0},
+              "fraction_of_v": {"type": "number", "minimum": 0, "maximum": 1}
+            }
+          }
+        },
+        "largest_inscribed_sphere_radius_m": {"type": "number", "minimum": 0, "description": "Radius in metres of the largest sphere that fits inside the main homogeneous region: the deepest point of the depth curve."},
+        "fully_homogeneous_cube_count": {"type": "integer", "minimum": 0, "description": "Number of cubes of edge `cube_size_m` whose sample points are all homogeneous, for the whole machine."},
+        "cube_size_m": {"type": "number", "exclusiveMinimum": 0, "description": "Edge length in metres of those cubes (the `homogeneous_cube_size_m` setting)."}
+      }
+    },
+    "pieces": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["iron_piece_count", "ferrite_group_count", "ferrite_direction_stray_mean_rad", "ferrite_direction_stray_max_rad"],
+      "description": "Connectivity of the material and how the ferrite points.",
+      "properties": {
+        "iron_piece_count": {"type": "integer", "minimum": 0, "description": "Number of separate face-connected iron pieces in the whole mirrored machine."},
+        "ferrite_group_count": {"type": "integer", "minimum": 0, "description": "Number of separate face-connected ferrite groups in the whole mirrored machine."},
+        "ferrite_direction_stray_mean_rad": {"type": "number", "minimum": 0, "maximum": 1.5707963267948966, "description": "Mean over ferrite cells of the angle in radians between the cell's magnetisation direction and the nearer of +z and −z (0 when there is no ferrite)."},
+        "ferrite_direction_stray_max_rad": {"type": "number", "minimum": 0, "maximum": 1.5707963267948966, "description": "The largest such angle in radians."}
+      }
+    },
+    "solver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["converged", "newton_iterations", "linear_iterations", "solve_time_s", "correction_newton_iterations", "correction_linear_iterations", "correction_solve_time_s", "threads"],
+      "description": "Solver statistics for the first forward solve and, if one was needed, the demagnetisation-correction solve. Times vary with machine load, are for information only and are left out of the hashes.",
+      "properties": {
+        "converged": {"type": "boolean", "description": "Whether every Newton solve of this iteration converged within the tolerance and step limit."},
+        "newton_iterations": {"type": "integer", "minimum": 0},
+        "linear_iterations": {"type": "integer", "minimum": 0, "description": "Conjugate-gradient iterations summed over the Newton steps."},
+        "solve_time_s": {"type": "number", "minimum": 0, "description": "Wall-clock seconds of the first forward solve."},
+        "correction_newton_iterations": {"type": "integer", "minimum": 0, "description": "0 when no correction solve was needed."},
+        "correction_linear_iterations": {"type": "integer", "minimum": 0},
+        "correction_solve_time_s": {"type": "number", "minimum": 0},
+        "threads": {"type": "integer", "minimum": 1, "description": "Threads used by NGSolve for this run (fixed per run, spec 3.1)."}
+      }
+    },
+    "hashes": {"$ref": "#/$defs/hashes"},
+    "generator_state": {"$ref": "#/$defs/generator_state"},
+    "delta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_count", "sha256", "compressed_size_bytes"],
+      "description": "Describes the binary delta sent with this record (layout in `x-delta-layout`), so the server can check it.",
+      "properties": {
+        "record_count": {"type": "integer", "minimum": 0, "description": "Number of changed cells."},
+        "sha256": {"$ref": "#/$defs/sha256", "description": "SHA-256 of the uncompressed delta bytes (hex)."},
+        "compressed_size_bytes": {"type": "integer", "minimum": 0, "description": "Size of the zstd-compressed delta in bytes."}
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "A SHA-256 digest as 64 lowercase hexadecimal characters."
+    },
+    "hashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputs_sha256", "design_sha256", "field_sha256", "generator_sha256"],
+      "description": "The four SHA-256 hashes of spec 3.1. If two runs of the same seed diverge, the first iteration where any hash differs shows where, and which one differs shows why.",
+      "properties": {
+        "inputs_sha256": {"$ref": "#/$defs/sha256", "description": "Hash of the run's inputs: the settings document (without the budget), the seed number, the simulator version and the schema version. The same for every iteration of a run."},
+        "design_sha256": {"$ref": "#/$defs/sha256", "description": "Hash of the design: every octant cell's material byte and every ferrite cell's direction as exact float32 bytes, in cell-index order."},
+        "field_sha256": {"$ref": "#/$defs/sha256", "description": "Hash of |B| at every void sample point after the demagnetisation correction, as exact float32 bytes, followed by the list of cells whose B_r was lowered (as uint16 i, j, k triples in index order)."},
+        "generator_sha256": {"$ref": "#/$defs/sha256", "description": "Hash of the canonical JSON of `generator_state` after this iteration."}
+      }
+    },
+    "pcg64_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bit_generator", "state", "inc", "has_uint32", "uinteger"],
+      "description": "The exact state of one NumPy PCG64 bit generator. The two 128-bit integers are written as decimal strings because they do not fit in a JSON number.",
+      "properties": {
+        "bit_generator": {"type": "string", "const": "PCG64"},
+        "state": {"type": "string", "pattern": "^[0-9]+$", "description": "The 128-bit PCG state, as a decimal string."},
+        "inc": {"type": "string", "pattern": "^[0-9]+$", "description": "The 128-bit PCG increment (stream selector), as a decimal string."},
+        "has_uint32": {"type": "integer", "enum": [0, 1], "description": "Whether a spare 32-bit draw is buffered."},
+        "uinteger": {"type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The buffered 32-bit draw, if any."}
+      }
+    },
+    "generator_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed_number", "streams"],
+      "description": "The state of every named pseudo-random stream of a run after this iteration, so the run can be continued exactly (spec 3.1, 3.6). Each stream is a NumPy PCG64 generator derived from SeedSequence(seed_number) with its own fixed child key, so adding a use of one stream never shifts another.",
+      "properties": {
+        "seed_number": {"type": "integer", "minimum": 0, "description": "The run's seed number, the only source of randomness."},
+        "streams": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["blur_length", "noise_air", "noise_iron", "noise_ferrite", "ferrite_direction", "tie_break"],
+          "description": "One PCG64 state per named stream.",
+          "properties": {
+            "blur_length": {"$ref": "#/$defs/pcg64_state", "description": "Draws the seed's blur length ℓ (spec 3.3)."},
+            "noise_air": {"$ref": "#/$defs/pcg64_state", "description": "The air noise field of the seed."},
+            "noise_iron": {"$ref": "#/$defs/pcg64_state", "description": "The iron noise field of the seed."},
+            "noise_ferrite": {"$ref": "#/$defs/pcg64_state", "description": "The ferrite noise field of the seed."},
+            "ferrite_direction": {"$ref": "#/$defs/pcg64_state", "description": "Random magnetisation directions of ferrite groups (spec 3.3)."},
+            "tie_break": {"$ref": "#/$defs/pcg64_state", "description": "Breaks exact ties in the ranking of candidate changes (spec 3.5)."}
+          }
+        }
+      }
+    },
+    "int_xyz": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "integer", "minimum": 1},
+      "description": "Three positive integers in the order x, y, z."
+    },
+    "number_xyz": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "number", "minimum": 0},
+      "description": "Three non-negative numbers in the order x, y, z."
+    },
+    "nullable_number_xyz": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": ["number", "null"], "minimum": 0},
+      "description": "Three non-negative numbers or nulls in the order x, y, z."
+    }
+  }
+}

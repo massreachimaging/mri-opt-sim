@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://massreachimaging.com/schema/mri-opt-sim/resolve.schema.json",
+  "title": "Re-solve job: options and result",
+  "description": "A re-solve takes one stored design (a run and an iteration) and solves it, without optimising, under a list of variants; the first variant is the reference and every other one is compared with it (system document, section 7; spec 3.9 and the checks before real spending). The batch settings of a batch of kind `resolve` are validated against `$defs/options`; the machine's report is validated against `$defs/result`. A document validates against this schema as a whole if it is either of the two.",
+  "schema_version": "0.1.0",
+  "oneOf": [
+    {"$ref": "#/$defs/options"},
+    {"$ref": "#/$defs/result"}
+  ],
+  "$defs": {
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "description": "One way of solving the design. Every field has a default, so `{\"label\": \"reference\"}` is the design solved exactly as the optimiser solved it.",
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "description": "A short name shown in the results, unique within the job."},
+        "split_factor": {"type": "integer", "enum": [1, 2, 4, 8], "default": 1, "description": "Split every cell into this many smaller cells along each axis, of the same material, so the design is unchanged but the mesh is finer: 2 turns 5 mm cells into 2.5 mm cells, 4 into 1.25 mm (spec 3.9)."},
+        "outer_edge_condition": {"type": "string", "enum": ["asymptotic", "no_flux_b", "phi_zero", "pml"], "default": "asymptotic", "description": "Condition on the outer edge of the air margin: `asymptotic` (∂φ/∂r = −2φ/r, as in optimisation), `no_flux_b` (no flux of B through the edge), `phi_zero` (φ = 0 on it) or `pml` (NGSolve's perfectly matched layer)."},
+        "air_margin_multiplier": {"type": "number", "exclusiveMinimum": 0, "default": 1.0, "description": "Multiplies the batch's air margin (in box widths); 2 doubles it."},
+        "preconditioner": {"type": "string", "enum": ["bddc", "multigrid", "amg_petsc"], "default": "bddc", "description": "Preconditioner for the conjugate-gradient solver (for benchmarks)."},
+        "element_order": {"type": "integer", "minimum": 1, "maximum": 4, "default": 1, "description": "Polynomial order of the finite elements (for benchmarks)."},
+        "threads": {"type": "integer", "minimum": 1, "maximum": 256, "default": 8, "description": "NGSolve threads for this variant (for benchmarks)."}
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_run_id", "source_iteration", "variants", "budget_usd"],
+      "description": "The settings of a re-solve batch. The design's materials, costs, field target and solver tolerances come from the source run's own settings.",
+      "properties": {
+        "source_run_id": {"type": "string", "minLength": 1, "description": "The run whose design is re-solved."},
+        "source_iteration": {"type": "integer", "minimum": 0, "description": "The iteration of that run whose design is re-solved."},
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/variant"},
+          "description": "The variants to solve, in order. The first is the reference that the others are compared with."
+        },
+        "machine_size": {"type": "string", "default": "Standard_F16als_v7", "pattern": "^Standard_[A-Za-z0-9_-]+$", "description": "Azure virtual machine size for the job (for benchmarks across sizes)."},
+        "azure_region": {"type": ["string", "null"], "default": null, "minLength": 1, "description": "Azure region; `null` means the cheapest allowed region."},
+        "budget_usd": {"type": "number", "exclusiveMinimum": 0, "description": "The batch's budget in US dollars; required, no default, not part of the settings hash."}
+      }
+    },
+    "variant_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label", "variant", "converged", "v_m3", "b_min_t", "b_max_t", "b_mean_t",
+        "max_change_ppm", "mean_change_ppm", "v_change_m3", "newton_iterations", "linear_iterations",
+        "solve_time_s", "mesh_time_s", "element_count", "demagnetisation", "b_abs_void_sha256"
+      ],
+      "description": "The result of one variant. The comparison fields are `null` for the reference variant.",
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "variant": {"$ref": "#/$defs/variant", "description": "The variant as solved, with every default filled in."},
+        "converged": {"type": "boolean", "description": "Whether the Newton solves converged."},
+        "v_m3": {"type": "number", "minimum": 0, "description": "Homogeneous volume V in cubic metres for the whole machine, counted on this variant's sample grid."},
+        "b_min_t": {"type": "number", "minimum": 0},
+        "b_max_t": {"type": "number", "minimum": 0},
+        "b_mean_t": {"type": "number", "minimum": 0},
+        "max_change_ppm": {"type": ["number", "null"], "minimum": 0, "description": "Largest |ΔB| ÷ B₀ over the void in parts per million, against the reference, compared at the reference's sample points (a split variant is averaged back onto them)."},
+        "mean_change_ppm": {"type": ["number", "null"], "minimum": 0, "description": "Mean |ΔB| ÷ B₀ over the void in ppm, against the reference."},
+        "v_change_m3": {"type": ["number", "null"], "description": "V of this variant minus V of the reference, in cubic metres."},
+        "newton_iterations": {"type": "integer", "minimum": 0},
+        "linear_iterations": {"type": "integer", "minimum": 0},
+        "solve_time_s": {"type": "number", "minimum": 0, "description": "Wall-clock seconds of the solve, including the demagnetisation-correction solve."},
+        "mesh_time_s": {"type": "number", "minimum": 0, "description": "Wall-clock seconds spent meshing."},
+        "element_count": {"type": "integer", "minimum": 1, "description": "Number of finite elements in the mesh."},
+        "demagnetisation": {"$ref": "iteration.schema.json#/properties/demagnetisation"},
+        "b_abs_void_sha256": {"$ref": "iteration.schema.json#/$defs/sha256", "description": "SHA-256 of the uploaded |B| file for this variant (a `resolve_field` file: float32 |B| in tesla at this variant's void sample points, as a zstd-compressed .npz with the array `b_abs_void_t`)."}
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_run_id", "source_iteration", "design_sha256", "variants", "simulator_version", "ngsolve_version", "schema_version", "cpu_model", "instruction_set_flags"],
+      "description": "The machine's report of a finished re-solve job.",
+      "properties": {
+        "source_run_id": {"type": "string", "minLength": 1},
+        "source_iteration": {"type": "integer", "minimum": 0},
+        "design_sha256": {"$ref": "iteration.schema.json#/$defs/sha256", "description": "Hash of the design as rebuilt from storage; must equal the stored iteration's `design_sha256`."},
+        "variants": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/variant_result"}, "description": "One result per variant, in the order of the options; the first is the reference."},
+        "simulator_version": {"type": "string", "minLength": 1},
+        "ngsolve_version": {"type": "string", "minLength": 1},
+        "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+        "cpu_model": {"type": "string"},
+        "instruction_set_flags": {"type": "array", "items": {"type": "string"}, "description": "For example [\"avx2\", \"avx512f\"]: different instruction sets round the last digits differently (spec 3.1)."}
+      }
+    }
+  }
+}

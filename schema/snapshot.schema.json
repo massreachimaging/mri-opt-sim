@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://massreachimaging.com/schema/mri-opt-sim/snapshot.schema.json",
+  "title": "Snapshot state block",
+  "description": "A snapshot is the full state of a run at one iteration (system document, section 4): a NumPy `.npz` archive written uncompressed with numpy.savez and then compressed as a whole with zstd. It holds the arrays listed in `x-arrays` and one JSON state block, validated by this schema, stored as the UTF-8 bytes of the array named `state_json`. Snapshots are written at iteration 0, every `snapshot_interval_iterations`, at every box growth and at the end of a run. Iteration k is rebuilt from the latest snapshot at or before k plus the deltas up to k.",
+  "schema_version": "0.1.0",
+  "x-container": {
+    "format": "zstd-compressed NumPy .npz (numpy.savez, then zstd on the whole file)",
+    "file_extension": ".npz.zst",
+    "sha256": "The SHA-256 of the compressed file is sent in the upload header and recorded by the server."
+  },
+  "x-arrays": [
+    {"name": "material", "dtype": "uint8", "shape": "(nx, ny, nz)", "description": "Material of every octant cell, indexed [i, j, k] for x, y, z counting outward from the mirror planes: 0 air, 1 iron, 2 ferrite. Void cells are always 0. nx, ny, nz equal `box_size_cells`."},
+    {"name": "direction", "dtype": "float32", "shape": "(nx, ny, nz, 3)", "description": "Unit magnetisation direction (x, y, z) of every ferrite cell in the octant's own frame before mirroring; all zeros for air and iron cells."},
+    {"name": "b_abs_void_t", "dtype": "float32", "shape": "(vx, vy, vz)", "description": "|B| in tesla at the centre of every void cell of the octant after the demagnetisation correction, indexed like `material` but only over the void: vx = void_width ÷ 2 ÷ Δx_sim cells, vz = void_height ÷ 2 ÷ Δx_sim cells, vy = ny (the void runs the full length of the box)."},
+    {"name": "state_json", "dtype": "uint8", "shape": "(n,)", "description": "The UTF-8 bytes of the JSON state block described by this schema."}
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "run_id", "iteration", "kind", "stage", "step_size", "j", "v_m3", "c_usd",
+    "generator_state", "box_size_cells", "box_size_m", "growth_count", "switch_point_iteration",
+    "settings_sha256", "hashes", "dx_sim_m", "void_size_cells"
+  ],
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "The schema version of the simulator that wrote the snapshot."},
+    "run_id": {"type": "string", "minLength": 1, "description": "The run this snapshot belongs to."},
+    "iteration": {"type": "integer", "minimum": 0, "description": "The iteration whose state this is."},
+    "kind": {"type": "string", "enum": ["seed", "step", "growth"], "description": "The kind of that iteration."},
+    "stage": {"type": "integer", "enum": [1, 2], "description": "Stage one (V = 0) or two (V > 0)."},
+    "step_size": {"type": "integer", "minimum": 1, "description": "The step size f the next trial will use."},
+    "j": {"type": "number", "description": "The score J of this design."},
+    "v_m3": {"type": "number", "minimum": 0, "description": "Homogeneous volume V in cubic metres for the whole machine."},
+    "c_usd": {"type": "number", "minimum": 0, "description": "Material cost C in US dollars for the whole machine."},
+    "generator_state": {"$ref": "iteration.schema.json#/$defs/generator_state", "description": "Every random stream's exact state, to continue the run."},
+    "box_size_cells": {"$ref": "iteration.schema.json#/$defs/int_xyz", "description": "Octant cells along x, y, z: the shape of `material`."},
+    "box_size_m": {"$ref": "iteration.schema.json#/$defs/number_xyz", "description": "Box side lengths in metres along x, y, z, for the full machine."},
+    "growth_count": {"type": "integer", "minimum": 0, "description": "How many times the box has grown."},
+    "switch_point_iteration": {"type": ["integer", "null"], "minimum": 0, "description": "The iteration at which the run entered stage two; `null` while in stage one."},
+    "settings_sha256": {"$ref": "iteration.schema.json#/$defs/sha256", "description": "The settings hash of the batch (SHA-256 of the canonical settings JSON without the budget)."},
+    "hashes": {"$ref": "iteration.schema.json#/$defs/hashes", "description": "The four hashes of this iteration."},
+    "dx_sim_m": {"type": "number", "exclusiveMinimum": 0, "description": "The simulation cell size in metres, so the arrays can be placed in space without the settings."},
+    "void_size_cells": {"$ref": "iteration.schema.json#/$defs/int_xyz", "description": "Octant void cells along x, y, z: the shape of `b_abs_void_t`."}
+  }
+}

@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://massreachimaging.com/schema/mri-opt-sim/machine-protocol.schema.json",
+  "title": "Machine protocol: every message between a cloud machine and the API",
+  "description": "The messages exchanged between the simulator's agent on a cloud machine and mri-opt-api at `/api/machine/v1/` (system document, section 8). Each message body is described under `$defs`, named after the call. Every request carries the machine token in the `Authorization: Bearer <token>` header; the token works only for that machine's runs and expires when the machine is deleted. The agent writes every outgoing message to its local spool before sending it, as an envelope (`message`, `path`, `body`) that this schema's root describes; the spool uploads in order with retries until the API confirms.",
+  "schema_version": "0.1.0",
+  "x-calls": [
+    {"method": "POST", "path": "/hello", "request": "hello_request", "response": "hello_response"},
+    {"method": "GET", "path": "/runs/{run_id}/state?at={iteration}", "request": null, "response": "state_response", "note": "The response is multipart/mixed: the first part is the JSON manifest (`state_response`), then one part per file in the manifest, in the manifest's order, each an application/zstd body."},
+    {"method": "POST", "path": "/runs/{run_id}/iterations", "request": "iteration_upload", "response": "iteration_upload_response", "note": "Idempotent on (run, iteration): the same content again returns 200 with status `already_stored`; different content returns 409 with an `error_response`."},
+    {"method": "PUT", "path": "/runs/{run_id}/snapshots/{iteration}", "request": "snapshot_upload", "response": "snapshot_upload_response", "note": "The body is the zstd-compressed .npz; the headers carry `Content-Length` and `X-Snapshot-SHA256`. `snapshot_upload` describes those headers for the spool; the API checks the hash as it streams the file to storage."},
+    {"method": "POST", "path": "/heartbeat", "request": "heartbeat_request", "response": "heartbeat_response"},
+    {"method": "POST", "path": "/runs/{run_id}/finish", "request": "finish_request", "response": "ack_response"},
+    {"method": "POST", "path": "/runs/{run_id}/error", "request": "error_request", "response": "ack_response"},
+    {"method": "POST", "path": "/eviction", "request": "eviction_request", "response": "ack_response"},
+    {"method": "POST", "path": "/resolves/{run_id}/result", "request": "resolve_result_request", "response": "ack_response"}
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["message", "path", "body", "spooled_at"],
+  "description": "A spool envelope: one outgoing message as the agent stores it on local disk before sending.",
+  "properties": {
+    "message": {"type": "string", "enum": ["hello_request", "iteration_upload", "snapshot_upload", "heartbeat_request", "finish_request", "error_request", "eviction_request", "resolve_result_request"]},
+    "path": {"type": "string", "pattern": "^/", "description": "The call's path under `/api/machine/v1`, with the run id filled in."},
+    "spooled_at": {"type": "string", "format": "date-time", "description": "When the agent wrote the message to its spool (UTC)."},
+    "body": {"type": "object"}
+  },
+  "oneOf": [
+    {"properties": {"message": {"const": "hello_request"}, "body": {"$ref": "#/$defs/hello_request"}}},
+    {"properties": {"message": {"const": "iteration_upload"}, "body": {"$ref": "#/$defs/iteration_upload"}}},
+    {"properties": {"message": {"const": "snapshot_upload"}, "body": {"$ref": "#/$defs/snapshot_upload"}}},
+    {"properties": {"message": {"const": "heartbeat_request"}, "body": {"$ref": "#/$defs/heartbeat_request"}}},
+    {"properties": {"message": {"const": "finish_request"}, "body": {"$ref": "#/$defs/finish_request"}}},
+    {"properties": {"message": {"const": "error_request"}, "body": {"$ref": "#/$defs/error_request"}}},
+    {"properties": {"message": {"const": "eviction_request"}, "body": {"$ref": "#/$defs/eviction_request"}}},
+    {"properties": {"message": {"const": "resolve_result_request"}, "body": {"$ref": "#/$defs/resolve_result_request"}}}
+  ],
+  "$defs": {
+    "run_id": {"type": "string", "minLength": 1, "description": "A run's identifier as the API issues it."},
+    "machine_id": {"type": "string", "minLength": 1, "description": "A machine's identifier as the API issues it, passed to the machine through cloud-init."},
+    "date_time": {"type": "string", "format": "date-time", "description": "An RFC 3339 timestamp in UTC."},
+    "image_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "The container image digest, which is what gets recorded (not the tag)."},
+
+    "hello_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["machine_id", "simulator_version", "schema_version", "ngsolve_version", "image_digest", "cpu_model", "instruction_set_flags", "core_count", "memory_bytes"],
+      "description": "Sent once when the agent starts. The API refuses a machine whose schema major version differs from its own (system document, section 5).",
+      "properties": {
+        "machine_id": {"$ref": "#/$defs/machine_id"},
+        "simulator_version": {"type": "string", "minLength": 1, "description": "The mriopt-sim package version."},
+        "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "The schema version the simulator writes."},
+        "ngsolve_version": {"type": "string", "minLength": 1},
+        "image_digest": {"$ref": "#/$defs/image_digest"},
+        "cpu_model": {"type": "string"},
+        "instruction_set_flags": {"type": "array", "items": {"type": "string"}, "description": "Instruction-set flags the CPU reports, for example avx2 and avx512f."},
+        "core_count": {"type": "integer", "minimum": 1, "description": "Cores available to the agent."},
+        "memory_bytes": {"type": "integer", "minimum": 0, "description": "Total memory of the machine in bytes."}
+      }
+    },
+    "start": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "seed_number"],
+          "description": "Start a fresh seed.",
+          "properties": {
+            "mode": {"const": "fresh_seed"},
+            "seed_number": {"type": "integer", "minimum": 0}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "from_run_id", "from_iteration", "seed_number"],
+          "description": "Continue from a stored iteration: of this same run (resuming it in a new segment) or of another run (a branch, which the API has already created as this run).",
+          "properties": {
+            "mode": {"const": "continue"},
+            "from_run_id": {"$ref": "#/$defs/run_id"},
+            "from_iteration": {"type": "integer", "minimum": 0},
+            "seed_number": {"type": "integer", "minimum": 0, "description": "The seed number of the run being continued (the branch keeps it)."}
+          }
+        }
+      ]
+    },
+    "assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot", "run_id", "kind", "settings", "start", "cores"],
+      "description": "One run for one slot of the machine.",
+      "properties": {
+        "slot": {"type": "integer", "minimum": 0, "description": "Slot index on the machine, 0 to seeds_per_machine − 1."},
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "kind": {"type": "string", "enum": ["optimise", "resolve"]},
+        "settings": {
+          "oneOf": [
+            {"$ref": "run-config.schema.json"},
+            {"$ref": "resolve.schema.json#/$defs/options"}
+          ],
+          "description": "The batch's settings document with every default filled in: a run configuration for `optimise`, re-solve options for `resolve`."
+        },
+        "settings_sha256": {"$ref": "iteration.schema.json#/$defs/sha256", "description": "The API's hash of the settings, which the agent checks against its own."},
+        "start": {"$ref": "#/$defs/start", "description": "Where to start. For `resolve`, `fresh_seed` with the source run's seed number."},
+        "cores": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0}, "uniqueItems": true, "description": "CPU core ids this slot's process is pinned to; its thread count is the settings' threads_per_seed."}
+      }
+    },
+    "hello_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["machine_id", "assignments", "heartbeat_interval_s"],
+      "properties": {
+        "machine_id": {"$ref": "#/$defs/machine_id"},
+        "assignments": {"type": "array", "items": {"$ref": "#/$defs/assignment"}},
+        "heartbeat_interval_s": {"type": "number", "exclusiveMinimum": 0, "description": "How often to send heartbeats (admin setting, default 30 s)."}
+      }
+    },
+
+    "file_part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "run_id", "iteration", "sha256", "size_bytes"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "description": "The multipart part name carrying this file."},
+        "run_id": {"$ref": "#/$defs/run_id", "description": "The run the file belongs to (a parent run, for a branch)."},
+        "iteration": {"type": "integer", "minimum": 0},
+        "sha256": {"$ref": "iteration.schema.json#/$defs/sha256", "description": "Hash of the file as sent (compressed)."},
+        "size_bytes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "state_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "at_iteration", "snapshot", "deltas"],
+      "description": "The manifest of what is needed to rebuild iteration k: the latest snapshot at or before k and the deltas after it up to k, following the parent chain for a branched run. The files follow as further multipart parts in this order.",
+      "properties": {
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "at_iteration": {"type": "integer", "minimum": 0},
+        "snapshot": {"$ref": "#/$defs/file_part", "description": "The snapshot file (snapshot.schema.json)."},
+        "deltas": {"type": "array", "items": {"$ref": "#/$defs/file_part"}, "description": "Zstd-compressed deltas (layout in iteration.schema.json `x-delta-layout`) in increasing iteration order, from the snapshot's iteration + 1 to k."}
+      }
+    },
+
+    "iteration_upload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["iteration", "delta_zstd_base64"],
+      "description": "One iteration record plus its delta.",
+      "properties": {
+        "iteration": {"$ref": "iteration.schema.json"},
+        "delta_zstd_base64": {"type": "string", "contentEncoding": "base64", "contentMediaType": "application/zstd", "description": "The zstd-compressed delta, base64-encoded (deltas are small). Its uncompressed hash and record count are in the record's `delta` field."}
+      }
+    },
+    "iteration_upload_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {"type": "string", "enum": ["stored", "already_stored"], "description": "`already_stored`: the same content was already there, which the agent treats as success."}
+      }
+    },
+
+    "snapshot_upload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["iteration", "sha256", "size_bytes", "local_path"],
+      "description": "The metadata of a snapshot upload, as spooled; the file itself is the PUT body and is deleted from the spool once confirmed.",
+      "properties": {
+        "iteration": {"type": "integer", "minimum": 0},
+        "sha256": {"$ref": "iteration.schema.json#/$defs/sha256", "description": "Sent in the `X-Snapshot-SHA256` header; the API checks it."},
+        "size_bytes": {"type": "integer", "minimum": 0, "description": "Sent as `Content-Length`."},
+        "local_path": {"type": "string", "minLength": 1, "description": "Where the file waits on the machine's disk."}
+      }
+    },
+    "snapshot_upload_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "sha256"],
+      "properties": {
+        "status": {"type": "string", "enum": ["stored", "already_stored"]},
+        "sha256": {"$ref": "iteration.schema.json#/$defs/sha256"}
+      }
+    },
+
+    "log_line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "run_id", "level", "message"],
+      "properties": {
+        "at": {"$ref": "#/$defs/date_time"},
+        "run_id": {"oneOf": [{"$ref": "#/$defs/run_id"}, {"type": "null"}], "description": "`null` for the agent's own lines."},
+        "level": {"type": "string", "enum": ["debug", "info", "warning", "error"]},
+        "message": {"type": "string"}
+      }
+    },
+    "run_status_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "status", "latest_iteration"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "status": {"type": "string", "enum": ["starting", "running", "stopping", "stopped", "finished", "error"]},
+        "latest_iteration": {"type": ["integer", "null"], "minimum": 0, "description": "The latest iteration scored on this machine; `null` before the first."}
+      }
+    },
+    "heartbeat_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["machine_id", "sent_at", "runs", "log_lines", "spool_pending"],
+      "description": "Sent every heartbeat interval (default 30 s).",
+      "properties": {
+        "machine_id": {"$ref": "#/$defs/machine_id"},
+        "sent_at": {"$ref": "#/$defs/date_time"},
+        "runs": {"type": "array", "items": {"$ref": "#/$defs/run_status_report"}},
+        "log_lines": {"type": "array", "items": {"$ref": "#/$defs/log_line"}, "description": "Log lines since the last heartbeat (never containing secrets)."},
+        "spool_pending": {"type": "integer", "minimum": 0, "description": "Messages still waiting in the spool."}
+      }
+    },
+    "heartbeat_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commands"],
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run_id", "command"],
+            "properties": {
+              "run_id": {"$ref": "#/$defs/run_id"},
+              "command": {"type": "string", "enum": ["go", "stop"], "description": "`stop`: kill that run's process at once, flush the spool, report."}
+            }
+          }
+        },
+        "heartbeat_interval_s": {"type": "number", "exclusiveMinimum": 0, "description": "A changed interval, if the admin setting changed."}
+      }
+    },
+
+    "finish_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "end_reason", "last_iteration", "finished_at"],
+      "description": "Sent when a run's process ends.",
+      "properties": {
+        "status": {"type": "string", "enum": ["finished", "stopped", "error"], "description": "`finished`: the optimiser ended on its own (see `end_reason`); `stopped`: the API's stop command was carried out; `error`: the process failed (details sent to `/error`)."},
+        "end_reason": {"type": ["string", "null"], "enum": ["local_optimum", "never_reached_band", "iteration_limit", "safety_limit", null], "description": "Why a finished run ended (system document, section 6); `safety_limit` is also an error. `null` unless `status` is `finished`."},
+        "last_iteration": {"type": ["integer", "null"], "minimum": 0, "description": "The last iteration this machine scored and spooled; `null` if none."},
+        "finished_at": {"$ref": "#/$defs/date_time"}
+      }
+    },
+    "error_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message", "traceback", "iteration", "at"],
+      "properties": {
+        "message": {"type": "string"},
+        "traceback": {"type": "string"},
+        "iteration": {"type": ["integer", "null"], "minimum": 0, "description": "The iteration being worked on when the error happened, if any."},
+        "at": {"$ref": "#/$defs/date_time"}
+      }
+    },
+    "eviction_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["machine_id", "event_id", "event_type", "not_before", "noticed_at"],
+      "description": "Sent when Azure's Scheduled Events service gives notice that the machine is being taken back; the agent then spends its notice flushing the spool.",
+      "properties": {
+        "machine_id": {"$ref": "#/$defs/machine_id"},
+        "event_id": {"type": "string", "description": "Azure's EventId."},
+        "event_type": {"type": "string", "description": "Azure's EventType, normally `Preempt`."},
+        "not_before": {"type": ["string", "null"], "format": "date-time", "description": "Azure's NotBefore: the earliest the machine may be taken."},
+        "noticed_at": {"$ref": "#/$defs/date_time"}
+      }
+    },
+    "resolve_result_request": {"$ref": "resolve.schema.json#/$defs/result"},
+
+    "ack_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {"status": {"const": "ok"}}
+    },
+    "error_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "description": "The body of any 4xx or 5xx response.",
+      "properties": {
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message"],
+          "properties": {
+            "code": {"type": "string", "enum": ["unauthorised", "schema_version_mismatch", "not_assigned", "iteration_conflict", "hash_mismatch", "invalid", "internal"]},
+            "message": {"type": "string"}
+          }
+        }
+      }
+    }
+  }
+}

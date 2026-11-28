@@ -1,0 +1,438 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://massreachimaging.com/schema/mri-opt-sim/run-config.schema.json",
+  "title": "Run configuration: the per-batch settings of the magnet optimiser",
+  "description": "Every setting that is chosen when a batch of optimisation runs is created (system document, section 13.2). Every physical quantity is in SI units, with the unit in the field name; the website converts to display units using the `x-ui` hints. Sizes are for the full machine, not the simulated octant. A `null` default means the value is derived from other settings at run time, as the description of that setting says. Only `budget_usd` has no default and must be entered. The settings hash (SHA-256 of canonical JSON) covers every field except `budget_usd`, because the budget can be raised after the batch is created (system document, sections 6 and 9).",
+  "schema_version": "0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["budget_usd"],
+  "x-ui-groups": [
+    {"name": "Field", "order": 10, "help": "The field target and what counts as homogeneous."},
+    {"name": "Geometry", "order": 20, "help": "Sizes of the seeded region, the scanning void and the air around them, for the full machine."},
+    {"name": "Grid and seeds", "order": 30, "help": "The simulation cell size and how random starting designs are drawn."},
+    {"name": "Optimiser", "order": 40, "help": "The trust-region step loop."},
+    {"name": "Materials", "order": 50, "help": "Steel and ferrite properties."},
+    {"name": "Costs", "order": 60, "help": "Material prices and the fixed costs that the magnet is weighed against."},
+    {"name": "Solver", "order": 70, "help": "Finite-element solver tolerances and options."},
+    {"name": "Compute", "order": 80, "help": "Which cloud machines run the batch and how the work is split."},
+    {"name": "Saving and metadata", "order": 90, "help": "How often full snapshots are written and how the homogeneous region's shape is summarised."},
+    {"name": "Budget", "order": 100, "help": "How much money this batch may spend."}
+  ],
+  "properties": {
+    "b0_t": {
+      "type": "number",
+      "default": 0.31848,
+      "minimum": 0.01,
+      "maximum": 3.0,
+      "description": "The field target B₀ in tesla: the field strength the whole scanning void would ideally have. The default, 318.48 mT, is the centre of the 13.56 MHz ISM band (spec 3.2).",
+      "x-ui": {"group": "Field", "label": "Field target B₀", "display_unit": "mT", "display_factor": 1000, "order": 10, "help": "The proton resonance frequency is 42.577 MHz per tesla times this value."}
+    },
+    "homogeneity_half_width_ppm": {
+      "type": "number",
+      "default": 500,
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "Half-width of the homogeneity band in parts per million of B₀. A sample point is homogeneous when |B| there is within ±this of B₀ (spec 3.2). The default ±500 ppm is the error the passive shims are estimated to correct.",
+      "x-ui": {"group": "Field", "label": "Homogeneity band (±)", "display_unit": "ppm", "display_factor": 1, "order": 20, "help": "Full width is twice this value."}
+    },
+
+    "seeded_region_width_m": {
+      "type": "number",
+      "default": 1.05,
+      "minimum": 0.05,
+      "maximum": 6.0,
+      "description": "Width (x, across the patient) of the seeded region of the starting box, in metres, for the full machine (spec 3.3). The simulated octant is half of this.",
+      "x-ui": {"group": "Geometry", "label": "Seeded region width (x)", "display_unit": "cm", "display_factor": 100, "order": 10, "help": "Random material is placed throughout this region at the start of a run."}
+    },
+    "seeded_region_height_m": {
+      "type": "number",
+      "default": 0.95,
+      "minimum": 0.05,
+      "maximum": 6.0,
+      "description": "Height (z, along the main field, between the pole faces) of the seeded region of the starting box, in metres, for the full machine. The simulated octant is half of this.",
+      "x-ui": {"group": "Geometry", "label": "Seeded region height (z)", "display_unit": "cm", "display_factor": 100, "order": 20, "help": ""}
+    },
+    "seeded_region_length_m": {
+      "type": "number",
+      "default": 2.0,
+      "minimum": 0.05,
+      "maximum": 6.0,
+      "description": "Length (y, along the patient) of the seeded region of the starting box, in metres, for the full machine. The simulated octant is half of this.",
+      "x-ui": {"group": "Geometry", "label": "Seeded region length (y)", "display_unit": "cm", "display_factor": 100, "order": 30, "help": ""}
+    },
+    "void_width_m": {
+      "type": "number",
+      "default": 0.65,
+      "minimum": 0.01,
+      "maximum": 6.0,
+      "description": "Width (x) of the scanning void in metres, for the full machine. The void is a rectangular tunnel running the full length of the box along the patient (y), open at both ends; every cell in it is air, and homogeneous volume is counted inside it (spec step 2). Must be smaller than the seeded region width.",
+      "x-ui": {"group": "Geometry", "label": "Void width (x)", "display_unit": "cm", "display_factor": 100, "order": 40, "help": "Fits the patient's shoulders with arms crossed."}
+    },
+    "void_height_m": {
+      "type": "number",
+      "default": 0.55,
+      "minimum": 0.01,
+      "maximum": 6.0,
+      "description": "Height (z) of the scanning void in metres: the gap between the pole faces, for the full machine. Must be smaller than the seeded region height.",
+      "x-ui": {"group": "Geometry", "label": "Void height (z)", "display_unit": "cm", "display_factor": 100, "order": 50, "help": "Leaves patient clearance after the shim tray and coils on each pole face."}
+    },
+    "air_buffer_fraction": {
+      "type": "number",
+      "default": 0.1,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Air buffer added on every outer face of the seeded region, as a fraction of the box's length in that direction, rounded to whole simulation cells (spec 3.3). Material growing into the outermost layer of cells makes the box grow.",
+      "x-ui": {"group": "Geometry", "label": "Air buffer", "display_unit": "%", "display_factor": 100, "order": 60, "help": "10% means a 2 m box gets a 20 cm air buffer at each end."}
+    },
+    "growth_step_fraction": {
+      "type": "number",
+      "default": 0.01,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "How much the box grows on a face that material has reached, as a fraction of the box's length in that direction, rounded up to at least one whole simulation cell (spec 3.6).",
+      "x-ui": {"group": "Geometry", "label": "Growth step", "display_unit": "%", "display_factor": 100, "order": 70, "help": "Always at least one cell."}
+    },
+    "safety_limit_m": {
+      "type": "number",
+      "default": 6.0,
+      "minimum": 0.1,
+      "maximum": 100.0,
+      "description": "Largest allowed box side in metres, for the full machine. A run whose box would exceed this on any side stops and is flagged as an error; it exists only to catch runaway bugs (spec step 2).",
+      "x-ui": {"group": "Geometry", "label": "Safety limit", "display_unit": "m", "display_factor": 1, "order": 80, "help": "Not a design constraint: the magnet's size limits itself through cost."}
+    },
+    "air_margin_box_widths": {
+      "type": "number",
+      "default": 1.0,
+      "minimum": 0.1,
+      "maximum": 10.0,
+      "description": "Thickness of the air margin beyond each outer face of the box, in multiples of the box's width in that direction. The margin holds no design cells, its mesh coarsens outward, and it moves with the box when it grows. On its outer edge the asymptotic condition ∂φ/∂r = −2φ/r is applied (spec 3.1).",
+      "x-ui": {"group": "Geometry", "label": "Air margin", "display_unit": "box widths", "display_factor": 1, "order": 90, "help": "The checks before real spending confirm one box width is enough."}
+    },
+
+    "dx_sim_m": {
+      "type": "number",
+      "default": 0.005,
+      "minimum": 0.0005,
+      "maximum": 0.1,
+      "description": "Edge length Δx_sim of a cubic simulation cell in metres. Each cell is 100% air, iron or ferrite, and |B| is sampled at every cell centre in the void, so this is also the sample spacing (spec 3.1, 3.4). Provisional until the cell-size study (spec 3.9).",
+      "x-ui": {"group": "Grid and seeds", "label": "Simulation cell size Δx_sim", "display_unit": "mm", "display_factor": 1000, "order": 10, "help": "Halving it costs roughly 8 to 16 times more compute."}
+    },
+    "dx_seed_noise_m": {
+      "type": ["number", "null"],
+      "default": null,
+      "minimum": 0.0001,
+      "maximum": 0.1,
+      "description": "Spacing in metres of the grid on which the seed's random noise is drawn and blurred. `null` means equal to Δx_sim. When finer than Δx_sim, the blurred noise is averaged into each simulation cell before materials are chosen, so that the same seed number gives the same starting pattern at every cell size (spec 3.9; 1.25 mm for that study). Δx_sim must be a whole multiple of this.",
+      "x-ui": {"group": "Grid and seeds", "label": "Seed-noise grid spacing", "display_unit": "mm", "display_factor": 1000, "order": 20, "help": "Leave empty to use the simulation cell size."}
+    },
+    "blur_length_min_m": {
+      "type": ["number", "null"],
+      "default": null,
+      "exclusiveMinimum": 0.0,
+      "description": "Lower end in metres of the range from which each seed's blur length ℓ is drawn log-uniformly (spec 3.3). `null` means Δx_sim.",
+      "x-ui": {"group": "Grid and seeds", "label": "Blur length ℓ, minimum", "display_unit": "mm", "display_factor": 1000, "order": 30, "help": "Leave empty to use the simulation cell size."}
+    },
+    "blur_length_max_m": {
+      "type": ["number", "null"],
+      "default": null,
+      "exclusiveMinimum": 0.0,
+      "description": "Upper end in metres of the range from which each seed's blur length ℓ is drawn log-uniformly (spec 3.3). `null` means the starting box's longest diagonal (seeded region plus air buffer, for the full machine).",
+      "x-ui": {"group": "Grid and seeds", "label": "Blur length ℓ, maximum", "display_unit": "mm", "display_factor": 1000, "order": 40, "help": "Leave empty to use the starting box's diagonal."}
+    },
+    "seed_count": {
+      "type": "integer",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 10000,
+      "description": "Number of seeds, and so of runs, in the batch (spec 3.7: 1, then 5, then 10, and so on).",
+      "x-ui": {"group": "Grid and seeds", "label": "Number of seeds", "display_unit": "", "display_factor": 1, "order": 50, "help": "One run per seed."}
+    },
+    "first_seed_number": {
+      "type": ["integer", "null"],
+      "default": null,
+      "minimum": 0,
+      "description": "Seed number of the first run; the others count up from it. Seed numbers are global and never reused. `null` means the next unused number, which the server chooses when the batch is created.",
+      "x-ui": {"group": "Grid and seeds", "label": "First seed number", "display_unit": "", "display_factor": 1, "order": 60, "help": "Leave empty for the next unused number."}
+    },
+
+    "trust_region_shrink_threshold": {
+      "type": "number",
+      "default": 0.25,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Gain ratio r (actual ÷ predicted change in J) below which the prediction counts as poor and the step size f shrinks (spec 3.6). Must be below the grow threshold.",
+      "x-ui": {"group": "Optimiser", "label": "Trust region: shrink below", "display_unit": "", "display_factor": 1, "order": 10, "help": ""}
+    },
+    "trust_region_grow_threshold": {
+      "type": "number",
+      "default": 0.75,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Gain ratio r above which the prediction counts as good and the step size f grows (spec 3.6). Must be above the shrink threshold.",
+      "x-ui": {"group": "Optimiser", "label": "Trust region: grow above", "display_unit": "", "display_factor": 1, "order": 20, "help": ""}
+    },
+    "step_size_factor": {
+      "type": "number",
+      "default": 2,
+      "exclusiveMinimum": 1.0,
+      "maximum": 100.0,
+      "description": "Factor by which the step size f (the number of cell changes in one step) grows or shrinks when a trust-region threshold is crossed, or shrinks after a rejected trial; f never drops below 1 (spec 3.6).",
+      "x-ui": {"group": "Optimiser", "label": "Step-size factor", "display_unit": "", "display_factor": 1, "order": 30, "help": "2 means f doubles or halves."}
+    },
+    "initial_step_size": {
+      "type": "integer",
+      "default": 1,
+      "minimum": 1,
+      "description": "Starting step size f: the number of cell changes applied in the first trial (spec 3.5).",
+      "x-ui": {"group": "Optimiser", "label": "Starting step size f", "display_unit": "", "display_factor": 1, "order": 40, "help": ""}
+    },
+    "iteration_limit": {
+      "type": ["integer", "null"],
+      "default": null,
+      "minimum": 1,
+      "description": "Largest number of iterations a run may reach before it ends with reason `iteration_limit`. `null` means no limit: a run ends only at a local optimum, the safety limit, or when stopped.",
+      "x-ui": {"group": "Optimiser", "label": "Iteration limit", "display_unit": "", "display_factor": 1, "order": 50, "help": "Leave empty for no limit."}
+    },
+
+    "steel_bh_curve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "points"],
+      "description": "The steel's B–H curve as a table of (H, B) points, H in A/m and B in tesla, from H = 0 upward with H strictly increasing and B non-decreasing. The solver interpolates it smoothly and monotonically to get μ(H) and its derivative for Newton's method. A measured curve for the steel actually bought can be uploaded in its place (spec 3.1, note A10). PLACEHOLDER: the default table below is a rough soft-steel shape standing in until the published AISI 1010 curve is filled in in milestone S2; do not use it for real runs.",
+      "default": {
+        "source": "PLACEHOLDER (milestone S1): rough soft-steel shape, NOT the AISI 1010 curve. Replaced in milestone S2 by a published AISI 1010 B–H table; see docs/decisions.md.",
+        "points": [
+          {"h_a_per_m": 0, "b_t": 0.0},
+          {"h_a_per_m": 100, "b_t": 0.3},
+          {"h_a_per_m": 200, "b_t": 0.7},
+          {"h_a_per_m": 500, "b_t": 1.1},
+          {"h_a_per_m": 1000, "b_t": 1.35},
+          {"h_a_per_m": 2000, "b_t": 1.5},
+          {"h_a_per_m": 5000, "b_t": 1.65},
+          {"h_a_per_m": 10000, "b_t": 1.75},
+          {"h_a_per_m": 50000, "b_t": 1.95},
+          {"h_a_per_m": 100000, "b_t": 2.05},
+          {"h_a_per_m": 1000000, "b_t": 3.3}
+        ]
+      },
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the table comes from: a citation for a published curve, or a note on the measurement for a measured one."
+        },
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "description": "(H, B) points ordered by increasing H, starting at H = 0.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["h_a_per_m", "b_t"],
+            "properties": {
+              "h_a_per_m": {"type": "number", "minimum": 0, "description": "Magnetic field H in amperes per metre."},
+              "b_t": {"type": "number", "minimum": 0, "description": "Flux density B in tesla."}
+            }
+          }
+        }
+      },
+      "x-ui": {"group": "Materials", "label": "Steel B–H curve", "display_unit": "A/m, T", "display_factor": 1, "order": 10, "help": "Upload a measured table to replace the default."}
+    },
+    "ferrite_br_t": {
+      "type": "number",
+      "default": 0.4,
+      "exclusiveMinimum": 0.0,
+      "maximum": 2.0,
+      "description": "Remanence B_r of the ferrite in tesla: the flux density it keeps with no applied H. Default: grade Y30H-1 (C8), typical datasheet value (spec 3.1).",
+      "x-ui": {"group": "Materials", "label": "Ferrite remanence B_r", "display_unit": "mT", "display_factor": 1000, "order": 20, "help": ""}
+    },
+    "ferrite_hcb_a_per_m": {
+      "type": "number",
+      "default": 275000,
+      "exclusiveMinimum": 0.0,
+      "description": "Normal coercivity H_cb of the ferrite in A/m: the reverse H at which B reaches zero on the normal curve. With B_r it fixes the recoil permeability μ_rec = B_r ÷ (μ₀ H_cb) (spec 3.1).",
+      "x-ui": {"group": "Materials", "label": "Ferrite coercivity H_cb", "display_unit": "kA/m", "display_factor": 0.001, "order": 30, "help": ""}
+    },
+    "ferrite_hcj_a_per_m": {
+      "type": "number",
+      "default": 290000,
+      "exclusiveMinimum": 0.0,
+      "description": "Intrinsic coercivity H_cj of the ferrite in A/m: the reverse H at which its magnetisation M reaches zero (spec 3.1).",
+      "x-ui": {"group": "Materials", "label": "Ferrite intrinsic coercivity H_cj", "display_unit": "kA/m", "display_factor": 0.001, "order": 40, "help": ""}
+    },
+    "ferrite_h_lim_a_per_m": {
+      "type": ["number", "null"],
+      "default": null,
+      "exclusiveMinimum": 0.0,
+      "description": "Demagnetisation limit H_lim in A/m: a ferrite cell whose opposing field h_e = −H·m̂ exceeds this has been pushed past its knee and loses remanence in the correction step (spec 3.4). `null` means equal to H_cj, the cautious placeholder until the supplier's intrinsic curves are in hand (note A10).",
+      "x-ui": {"group": "Materials", "label": "Demagnetisation limit H_lim", "display_unit": "kA/m", "display_factor": 0.001, "order": 50, "help": "Leave empty to use H_cj."}
+    },
+    "ferrite_failed_remanence_fraction": {
+      "type": "number",
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Fraction of its remanence B_r that a ferrite cell keeps once pushed past H_lim. The default 0 means it loses all of it (spec 3.1, note A10). The correction is applied afresh at every iteration; it is never carried over.",
+      "x-ui": {"group": "Materials", "label": "Remanence kept by a failed cell", "display_unit": "%", "display_factor": 100, "order": 60, "help": "0% is the cautious placeholder."}
+    },
+
+    "steel_price_usd_per_kg": {
+      "type": "number",
+      "default": 1.2,
+      "minimum": 0.0,
+      "description": "Price of steel in US dollars per kilogram, an estimate until quotes replace it (spec 3.1, note A25). With the density this gives the price per cubic metre used in the cost C.",
+      "x-ui": {"group": "Costs", "label": "Steel price", "display_unit": "$/kg", "display_factor": 1, "order": 10, "help": "The ratio of the two material prices shapes the design."}
+    },
+    "steel_density_kg_per_m3": {
+      "type": "number",
+      "default": 7870,
+      "exclusiveMinimum": 0.0,
+      "description": "Density of the steel in kilograms per cubic metre.",
+      "x-ui": {"group": "Costs", "label": "Steel density", "display_unit": "kg/m³", "display_factor": 1, "order": 20, "help": ""}
+    },
+    "ferrite_price_usd_per_kg": {
+      "type": "number",
+      "default": 4.0,
+      "minimum": 0.0,
+      "description": "Price of ferrite in US dollars per kilogram, an estimate until quotes replace it (spec 3.1, note A25).",
+      "x-ui": {"group": "Costs", "label": "Ferrite price", "display_unit": "$/kg", "display_factor": 1, "order": 30, "help": ""}
+    },
+    "ferrite_density_kg_per_m3": {
+      "type": "number",
+      "default": 4900,
+      "exclusiveMinimum": 0.0,
+      "description": "Density of the ferrite in kilograms per cubic metre.",
+      "x-ui": {"group": "Costs", "label": "Ferrite density", "display_unit": "kg/m³", "display_factor": 1, "order": 40, "help": ""}
+    },
+    "c_elec_items": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Itemised list of every cost other than the iron and ferrite: electronics, enclosure, bed, shim tray and so on (spec step 1). Their sum is C_elec(B₀), added to the material cost C in the stage-two score J = (C + C_elec) ÷ V, which steers the optimiser away from tiny magnets. The default totals $8,000 and is a placeholder to be replaced by real build costs.",
+      "default": [
+        {"name": "Console (open-source MaRCoS on a Red Pitaya board, with its interface boards)", "cost_usd": 600},
+        {"name": "Radio-frequency power amplifier, 13.56 MHz, about 1 kW pulsed, home-built from a published Class E design", "cost_usd": 400},
+        {"name": "Transmit/receive switch and receive preamplifier, home-built", "cost_usd": 100},
+        {"name": "Transmit and receive coils (copper, capacitors, tuning parts)", "cost_usd": 150},
+        {"name": "Three gradient amplifiers from open-source designs, with power supplies", "cost_usd": 1000},
+        {"name": "Flat gradient coils, three axes on both pole faces (copper wire on cut sheet)", "cost_usd": 400},
+        {"name": "Reconstruction computer, second-hand", "cost_usd": 500},
+        {"name": "Passive shim tray with its neodymium and iron pieces", "cost_usd": 700},
+        {"name": "Radio-frequency shielded room: a used 40 ft high-cube shipping container plus floor sheet, door gaskets, filters and vents", "cost_usd": 3000},
+        {"name": "Insulation and a small air-conditioner", "cost_usd": 900},
+        {"name": "Patient table: aluminium extrusions and a mattress", "cost_usd": 250}
+      ],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "cost_usd"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "description": "What the item is."},
+          "cost_usd": {"type": "number", "minimum": 0, "description": "Its cost in US dollars."}
+        }
+      },
+      "x-ui": {"group": "Costs", "label": "Fixed costs C_elec (itemised)", "display_unit": "$", "display_factor": 1, "order": 50, "help": "The total is spread over the homogeneous volume in the score."}
+    },
+
+    "newton_rel_tol": {
+      "type": "number",
+      "default": 1e-8,
+      "exclusiveMinimum": 0.0,
+      "maximum": 0.1,
+      "description": "Relative tolerance at which Newton's method for the iron's bending B–H curve is taken to have converged (spec 3.1). A trial whose Newton solve does not converge is rejected.",
+      "x-ui": {"group": "Solver", "label": "Newton relative tolerance", "display_unit": "", "display_factor": 1, "order": 10, "help": ""}
+    },
+    "linear_rel_tol": {
+      "type": "number",
+      "default": 1e-8,
+      "exclusiveMinimum": 0.0,
+      "maximum": 0.1,
+      "description": "Relative tolerance of the conjugate-gradient linear solver inside each Newton step (spec 3.1).",
+      "x-ui": {"group": "Solver", "label": "Linear-solver relative tolerance", "display_unit": "", "display_factor": 1, "order": 20, "help": ""}
+    },
+    "newton_max_steps": {
+      "type": "integer",
+      "default": 20,
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Largest number of Newton steps per solve. Solves stop on tolerance or this limit, never on time, so that runs repeat (spec 3.1).",
+      "x-ui": {"group": "Solver", "label": "Newton steps, at most", "display_unit": "", "display_factor": 1, "order": 30, "help": ""}
+    },
+    "preconditioner": {
+      "type": "string",
+      "enum": ["bddc", "multigrid", "amg_petsc"],
+      "default": "bddc",
+      "description": "Preconditioner for the conjugate-gradient solver: `bddc` (balancing domain decomposition by constraints, the default), `multigrid` (NGSolve's geometric multigrid) or `amg_petsc` (algebraic multigrid through PETSc). The last two are options only if the pinned NGSolve build supports them (spec 3.1; benchmarks in the checks before real spending).",
+      "x-ui": {"group": "Solver", "label": "Preconditioner", "display_unit": "", "display_factor": 1, "order": 40, "help": ""}
+    },
+    "element_order": {
+      "type": "integer",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 4,
+      "description": "Polynomial order of the finite elements for the magnetic scalar potential φ (spec 3.1). First order by default.",
+      "x-ui": {"group": "Solver", "label": "Element order", "display_unit": "", "display_factor": 1, "order": 50, "help": ""}
+    },
+
+    "machine_size": {
+      "type": "string",
+      "default": "Standard_F16als_v7",
+      "pattern": "^Standard_[A-Za-z0-9_-]+$",
+      "description": "Azure virtual machine size for this batch's spot machines.",
+      "x-ui": {"group": "Compute", "label": "Machine size", "display_unit": "", "display_factor": 1, "order": 10, "help": ""}
+    },
+    "azure_region": {
+      "type": ["string", "null"],
+      "default": null,
+      "minLength": 1,
+      "description": "Azure region for the machines. `null` means the cheapest of the regions the admin allows (system document, sections 8 and 13.3).",
+      "x-ui": {"group": "Compute", "label": "Region", "display_unit": "", "display_factor": 1, "order": 20, "help": "Leave empty for the cheapest allowed region."}
+    },
+    "threads_per_seed": {
+      "type": "integer",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 256,
+      "description": "Number of threads each seed's process uses in NGSolve; the agent pins each seed to its own cores. Fixed for the run so that it repeats (spec 3.1).",
+      "x-ui": {"group": "Compute", "label": "Threads per seed", "display_unit": "", "display_factor": 1, "order": 30, "help": ""}
+    },
+    "seeds_per_machine": {
+      "type": "integer",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 64,
+      "description": "How many seeds (runs) share one cloud machine (system document, section 8).",
+      "x-ui": {"group": "Compute", "label": "Seeds per machine", "display_unit": "", "display_factor": 1, "order": 40, "help": ""}
+    },
+
+    "snapshot_interval_iterations": {
+      "type": "integer",
+      "default": 25,
+      "minimum": 1,
+      "description": "A full snapshot of the design, the void field and the state is written every this many iterations, as well as at iteration 0, at every box growth and at the end of the run (system document, section 4). Between snapshots only the changed cells are stored.",
+      "x-ui": {"group": "Saving and metadata", "label": "Snapshot every", "display_unit": "iterations", "display_factor": 1, "order": 10, "help": ""}
+    },
+    "depth_curve_depths_m": {
+      "type": "array",
+      "default": [0.001, 0.005, 0.01, 0.02],
+      "minItems": 1,
+      "items": {"type": "number", "exclusiveMinimum": 0.0},
+      "description": "Depths in metres at which the depth curve of the main homogeneous region is reported: the fraction of V that lies at least this far from any point that isn't homogeneous (spec 3.6).",
+      "x-ui": {"group": "Saving and metadata", "label": "Depth-curve depths", "display_unit": "mm", "display_factor": 1000, "order": 20, "help": "Shows whether V is a solid region or thin sheets and fins."}
+    },
+    "homogeneous_cube_size_m": {
+      "type": "number",
+      "default": 0.01,
+      "exclusiveMinimum": 0.0,
+      "description": "Edge length in metres of the cubes counted as fully homogeneous (every sample point inside them homogeneous), standing in for imaging voxels until Δx_imaging is chosen (spec 3.6). Should be a whole multiple of Δx_sim.",
+      "x-ui": {"group": "Saving and metadata", "label": "Homogeneous cube size", "display_unit": "cm", "display_factor": 100, "order": 30, "help": ""}
+    },
+
+    "budget_usd": {
+      "type": "number",
+      "exclusiveMinimum": 0.0,
+      "description": "The batch's budget in US dollars. It has no default and must be entered. When spending reaches it, the batch's runs stop with reason `batch_budget`; the owner can raise it later and continue them (system document, section 9). Not part of the settings hash.",
+      "x-ui": {"group": "Budget", "label": "Batch budget", "display_unit": "$", "display_factor": 1, "order": 10, "help": "Required. Can be raised later."}
+    }
+  }
+}

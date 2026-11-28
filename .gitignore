@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Local configuration (never commit secrets; see docs/system.md rule 4)
+.env
+.env.*
+!.env.example
+
+# Editors
+.idea/
+.vscode/
