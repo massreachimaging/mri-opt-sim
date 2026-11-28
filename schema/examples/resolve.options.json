@@ -1,0 +1,14 @@
+{
+  "source_run_id": "run_01J9X3K8Q2M4N6P8R0T2V4W6Y8",
+  "source_iteration": 184,
+  "variants": [
+    {"label": "reference"},
+    {"label": "split 2", "split_factor": 2},
+    {"label": "split 4", "split_factor": 4},
+    {"label": "no flux of B through the edge", "outer_edge_condition": "no_flux_b"},
+    {"label": "phi = 0 on the edge", "outer_edge_condition": "phi_zero"},
+    {"label": "perfectly matched layer", "outer_edge_condition": "pml"},
+    {"label": "twice the air margin", "air_margin_multiplier": 2.0}
+  ],
+  "budget_usd": 20
+}

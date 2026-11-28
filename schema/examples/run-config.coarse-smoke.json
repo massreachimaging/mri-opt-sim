@@ -1,0 +1,7 @@
+{
+  "dx_sim_m": 0.02,
+  "seed_count": 1,
+  "iteration_limit": 200,
+  "snapshot_interval_iterations": 10,
+  "budget_usd": 5
+}

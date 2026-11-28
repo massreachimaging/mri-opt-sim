@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  UV_LOCKED: "1"
+
+jobs:
+  checks:
+    name: Lint, type-check and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.11.32"
+          enable-cache: true
+
+      - name: Install dependencies exactly as locked
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Type-check
+        run: uv run mypy
+
+      - name: Test
+        run: uv run pytest
+
+      - name: Check that the wheel carries the schemas
+        run: |
+          uv build --wheel
+          uv run --no-project --with "$(ls dist/*.whl)" python -c "import mriopt_sim.schemas as s, json; print(json.dumps(s.schema_versions()))"
+
+  container:
+    name: Build the container (not pushed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          load: true
+          tags: mri-opt-sim:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-test the image
+        run: |
+          docker run --rm mri-opt-sim:ci version | tee version.json
+          python3 -c "import json; d=json.load(open('version.json')); assert d['ngsolve_version'] == '6.2.2608', d"
+          docker run --rm --entrypoint python mri-opt-sim:ci -c "import ngsolve, netgen; print('NGSolve', ngsolve.__version__, 'imports in the container')"
+          test "$(docker run --rm --entrypoint id mri-opt-sim:ci -u)" = "1000"

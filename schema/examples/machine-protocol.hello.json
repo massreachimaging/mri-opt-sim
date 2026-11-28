@@ -1,0 +1,16 @@
+{
+  "message": "hello_request",
+  "path": "/hello",
+  "spooled_at": "2026-11-28T16:40:12Z",
+  "body": {
+    "machine_id": "machine_01J9X3K8Q2M4N6P8R0T2V4W6Y9",
+    "simulator_version": "0.1.0",
+    "schema_version": "0.1.0",
+    "ngsolve_version": "6.2.2608",
+    "image_digest": "sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d",
+    "cpu_model": "AMD EPYC 9V74 48-Core Processor",
+    "instruction_set_flags": ["sse4_2", "avx", "avx2", "fma", "avx512f"],
+    "core_count": 16,
+    "memory_bytes": 34359738368
+  }
+}
